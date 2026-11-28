@@ -1,3 +1,4 @@
+# ===== PersistentVolumes =====
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -9,18 +10,6 @@ spec:
   accessModes: ["ReadWriteOnce"]
   hostPath:
     path: __PROJECT_DIR__
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: repo-pvc
-spec:
-  storageClassName: manual
-  volumeName: repo-pv
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 500Mi
 ---
 apiVersion: v1
 kind: PersistentVolume
@@ -36,18 +25,6 @@ spec:
     type: DirectoryOrCreate
 ---
 apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: auth-pvc
-spec:
-  storageClassName: manual
-  volumeName: auth-pv
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 500Mi
----
-apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: mongo-pv
@@ -59,18 +36,6 @@ spec:
   hostPath:
     path: /mnt/project1/mongo-data
     type: DirectoryOrCreate
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: mongo-pvc
-spec:
-  storageClassName: manual
-  volumeName: mongo-pv
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 500Mi
 ---
 apiVersion: v1
 kind: PersistentVolume
@@ -85,6 +50,43 @@ spec:
     path: /mnt/project1/mysql-data
     type: DirectoryOrCreate
 ---
+# ===== PersistentVolumeClaims =====
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: repo-pvc
+spec:
+  storageClassName: manual
+  volumeName: repo-pv
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 500Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: auth-pvc
+spec:
+  storageClassName: manual
+  volumeName: auth-pv
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 500Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-pvc
+spec:
+  storageClassName: manual
+  volumeName: mongo-pv
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 500Mi
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -97,6 +99,7 @@ spec:
     requests:
       storage: 500Mi
 ---
+# ===== Deployments =====
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -141,22 +144,11 @@ spec:
           persistentVolumeClaim:
             claimName: auth-pvc
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: auth
-spec:
-  selector:
-    app: auth
-  ports:
-  - port: 8000
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: enter-data
 spec:
-  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -173,6 +165,9 @@ spec:
       containers:
       - name: enter-data
         image: node:22-alpine
+        resources:
+          requests:
+            cpu: 100m
         ports:
         - containerPort: 3000
         readinessProbe:
@@ -211,22 +206,11 @@ spec:
           persistentVolumeClaim:
             claimName: repo-pvc
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: enter-data
-spec:
-  selector:
-    app: enter-data
-  ports:
-  - port: 3000
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: show-results
 spec:
-  replicas: 2
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -243,6 +227,9 @@ spec:
       containers:
       - name: show-results
         image: node:22-alpine
+        resources:
+          requests:
+            cpu: 100m
         ports:
         - containerPort: 3001
         readinessProbe:
@@ -279,32 +266,22 @@ spec:
           persistentVolumeClaim:
             claimName: repo-pvc
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: show-results
-spec:
-  selector:
-    app: show-results
-  ports:
-  - port: 3001
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: analytics
+  name: analytics-service
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: analytics
+      app: analytics-service
   template:
     metadata:
       labels:
-        app: analytics
+        app: analytics-service
     spec:
       containers:
-      - name: analytics
+      - name: analytics-service
         image: python:3.12-slim
         command: ["sh", "-c", "cd /repo/analytics && pip install -r requirements.txt && exec python -u app.py"]
         env:
@@ -390,16 +367,6 @@ spec:
           persistentVolumeClaim:
             claimName: mongo-pvc
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: mongo
-spec:
-  selector:
-    app: mongo
-  ports:
-  - port: 27017
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -451,16 +418,6 @@ spec:
           persistentVolumeClaim:
             claimName: mysql-pvc
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: mysql
-spec:
-  selector:
-    app: mysql
-  ports:
-  - port: 3306
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -490,6 +447,57 @@ spec:
         persistentVolumeClaim:
           claimName: repo-pvc
 ---
+# ===== Services =====
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+spec:
+  selector:
+    app: auth
+  ports:
+  - port: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: enter-data
+spec:
+  selector:
+    app: enter-data
+  ports:
+  - port: 3000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: show-results
+spec:
+  selector:
+    app: show-results
+  ports:
+  - port: 3001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+spec:
+  selector:
+    app: mongo
+  ports:
+  - port: 27017
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  selector:
+    app: mysql
+  ports:
+  - port: 3306
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -500,3 +508,42 @@ spec:
     app: nginx
   ports:
   - port: 8080
+---
+# ===== HorizontalPodAutoscalers =====
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: enter-data
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: enter-data
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: show-results
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: show-results
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
