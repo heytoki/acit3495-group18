@@ -100,6 +100,30 @@ spec:
       containers:
       - name: auth
         image: python:3.14-slim
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        startupProbe:          # waits for pip install to finish (up to 3 min)
+          tcpSocket:
+            port: 8000
+          periodSeconds: 5
+          failureThreshold: 36
+        readinessProbe:
+          tcpSocket:
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         ports:
         - containerPort: 8000
         command: ["sh", "-c", "cd /repo/auth && pip install 'connexion[uvicorn]' PyJWT && exec uvicorn app:app --host 0.0.0.0 --port 8000"]
@@ -156,13 +180,31 @@ spec:
         image: node:22-alpine
         resources:
           requests:
-            cpu: 100m
-        ports:
-        - containerPort: 3000
-        readinessProbe:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        startupProbe:          # waits for npm ci to finish (up to 3 min)
           tcpSocket:
             port: 3000
           periodSeconds: 5
+          failureThreshold: 36
+        readinessProbe:        # /health checks the database connection
+          httpGet:
+            path: /health
+            port: 3000
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:         # port only, so a DB outage doesn't cause restarts
+          tcpSocket:
+            port: 3000
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        ports:
+        - containerPort: 3000
         command: ["sh", "-c", "cp -r /repo/enter-data /tmp/app && cd /tmp/app && npm ci --omit=dev && exec node src/server.js"]
         env:
           - name: NODE_ENV
@@ -224,13 +266,31 @@ spec:
         image: node:22-alpine
         resources:
           requests:
-            cpu: 100m
-        ports:
-        - containerPort: 3001
-        readinessProbe:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        startupProbe:          # waits for npm ci to finish (up to 3 min)
           tcpSocket:
             port: 3001
           periodSeconds: 5
+          failureThreshold: 36
+        readinessProbe:        # /health checks the database connection
+          httpGet:
+            path: /health
+            port: 3001
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:         # port only, so a DB outage doesn't cause restarts
+          tcpSocket:
+            port: 3001
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        ports:
+        - containerPort: 3001
         command: ["sh", "-c", "cp -r /repo/show-results /tmp/app && cd /tmp/app && npm ci --omit=dev && exec node src/server.js"]
         env:
           - name: NODE_ENV
@@ -284,6 +344,20 @@ spec:
       containers:
       - name: analytics-service
         image: python:3.12-slim
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "128Mi"
+          limits:
+            cpu: "250m"
+            memory: "256Mi"
+        livenessProbe:         # background worker, no port: check the Python process is running
+          exec:
+            command: ["sh", "-c", "grep -q app.py /proc/1/cmdline"]
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         command: ["sh", "-c", "cd /repo/analytics && pip install -r requirements.txt && exec python -u app.py"]
         env:
           - name: MYSQL_HOST
@@ -343,6 +417,30 @@ spec:
       containers:
       - name: mongo
         image: mongo:8.0.34
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1"
+            memory: "1Gi"
+        startupProbe:
+          tcpSocket:
+            port: 27017
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          exec:
+            command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: 27017
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         securityContext:
           appArmorProfile:
             type: Unconfined
@@ -397,6 +495,30 @@ spec:
       containers:
       - name: mysql
         image: mysql:8.4
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1"
+            memory: "1Gi"
+        startupProbe:
+          exec:
+            command: ["sh", "-c", 'mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --silent']
+          periodSeconds: 5
+          failureThreshold: 30
+        readinessProbe:
+          exec:
+            command: ["sh", "-c", 'mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --silent']
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: 3306
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         securityContext:
           appArmorProfile:
             type: Unconfined
@@ -454,6 +576,25 @@ spec:
       containers:
       - name: nginx
         image: nginx:stable-alpine
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "32Mi"
+          limits:
+            cpu: "250m"
+            memory: "128Mi"
+        readinessProbe:
+          tcpSocket:
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8080
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
         ports:
         - containerPort: 8080
         volumeMounts:

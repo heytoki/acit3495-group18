@@ -31,6 +31,7 @@ POLL_INTERVAL = int(os.getenv("POLL_INTERVAL_SECONDS", 10))
 def connect_mysql():
     """Connect to MySQL with retry backoff for fault tolerance."""
     while True:
+        open("/tmp/heartbeat", "w").close()
         try:
             conn = mysql.connector.connect(
                 host=MYSQL_HOST,
@@ -121,6 +122,7 @@ def calculate_and_sync_grades():
 def main():
     logger.info("Analytics background worker running. Ingestion polling cycle: %ds.", POLL_INTERVAL)
     while True:
+        open("/tmp/heartbeat", "w").close()
         calculate_and_sync_grades()
         time.sleep(POLL_INTERVAL)
 
